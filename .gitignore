@@ -3,6 +3,8 @@
 .env.local
 .env.*.local
 *.env
+!.env.example
+!.env.*.example
 
 # Python / Virtual Environments
 .venv/
@@ -13,6 +15,9 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+coverage/
+.coverage
+htmlcov/
 
 # Node / Next.js
 node_modules/
@@ -24,12 +29,15 @@ frontend/next-env.d.ts
 *.tsbuildinfo
 npm-debug.log*
 
-# Local SQLite databases & Private Storage
+# Local SQLite Databases, Runtime Logs & Private Storage
 *.db
 *.db-wal
 *.db-shm
 *.sqlite
 *.sqlite3
+*.jsonl
+data/
+backend/data/
 backend/storage/
 backend/models/
 storage/
@@ -39,3 +47,5 @@ storage/
 Thumbs.db
 *.log
 ngrok.exe
+playwright-report/
+test-results/

@@ -1,107 +1,180 @@
 # MedSarthi
 
-> **Educational Prototype Notice:** MedSarthi is an educational healthcare-communication prototype built for the AI-thon using **synthetic data only**. It is **not clinically validated**, does not diagnose, prescribe, or replace a qualified doctor, and must not be used for real clinical care.
+> **Educational Prototype Notice:** MedSarthi is an educational healthcare-communication prototype built using **synthetic data only**. It is **not clinically validated**, does not diagnose, prescribe, or replace a qualified doctor, and must not be used for real clinical care.
 
-MedSarthi helps patients—across reading comfort levels, ages, languages (`English`, `हिन्दी`, `Hinglish`), and visual/audio accessibility needs—clearly understand doctor-provided instructions, medical terms, medicines, prescriptions, and lab reports, while keeping original doctor instructions immutable and verified through a deterministic 13-rule Safety Integrity Checker.
+**MedSarthi** bridges clinical consultations and everyday patient comprehension. It transforms doctor-provided prescriptions, instructions, and lab reports into plain-language, voice-narrated, accessibility-first explanations across **11 languages** (`English`, `हिन्दी`, `Hinglish`, `বাংলা`, `मराठी`, `தமிழ்`, `తెలుగు`, `ગુજરાતી`, `ಕನ್ನಡ`, `മലയാളം`, and `ਪੰਜਾਬੀ`)—while keeping original clinician records immutable and verified through a deterministic Safety Integrity Checker.
+
+For the full product pitch and judge walkthrough, see [docs/presentation.md](docs/presentation.md).
+
+---
+
+## Key Capabilities
+
+- **Two Patient Experiences:**
+  - **Simple Guided Helper (`/patient/guided`)**: 6-card step-by-step workflow with an animated interactive female doctor narrator (`Dr. Sarthi`) speaking synchronously in the selected language, QR phone prescription upload, simple breakdowns, recorded Q&A, 24-hour review tracking, and star ratings.
+  - **Detailed Patient Dashboard (`/patient/detailed`)**: Direct access to consultation instructions (`/patient/instructions`), fast KB-accelerated medication breakdowns (`/patient/medicines`), OCR report parsing (`/patient/reports`), clinical Q&A chat (`/patient/talk`), listen-only mode (`/patient/listen`), visit history (`/patient/history`), and accessibility settings (`/patient/settings`).
+- **Doctor Workspace (`/doctor`):**
+  - Manage consented patients, create consultations, draft AI-simplified patient summaries with **Side-by-Side Integrity Review**, upload & verify handwritten/PDF prescriptions via OCR, and review recorded patient audio.
+- **Clinical Safety & Provenance Architecture:**
+  - Strict 4-category provenance separation (*Doctor Provided*, *AI Simplified*, *General Education*, *What Is Unknown*).
+  - **Safety Integrity Checker** enforcing no-tampering guarantees on dosages, frequencies, vitals, timings, allergies, negations, and LASA (look-alike/sound-alike) medication pairs.
+  - Pre-LLM **PII Scrubber** and deterministic **Emergency Detector** escalation (`112` / `108`).
+- **Resilient AI, Research & Visual Intelligence:**
+  - **Primary -> Fallback LLM Routing**: `Groq` primary -> `OpenRouter` multi-model automatic failover (plus optional `Gemini` / `OpenAI`), with a grounded zero-key `DemoClinicalLLMProvider` fallback for offline prototype runs.
+  - **3 Research Modes**: `Normal`, `Web Research`, and `Deep Research` with cited medical sources.
+  - **Decision-Engine-Gated Visuals**: Generates Mermaid clinical flowcharts, dosage timelines, and curated SVG anatomical diagrams (`visual_engine.py`, `VisualArtifactViewer.tsx`) only when visual explanation adds value.
+- **Offline-Capable OCR, QR Upload & Voice Accessibility:**
+  - **Document OCR**: Local `PyMuPDF` + `RapidOCR` extraction with a `< 0.75` / `[UNREADABLE]` human-verification gate (`409 OCR_VERIFICATION_REQUIRED`).
+  - **Phone-to-PC QR Upload**: Instant local/LAN/ngrok QR prescription transfer (`remote_upload.py` + `QrPhoneUploadPanel.tsx`).
+  - **Voice Narration & Dictation**: `Mithi v2 Flash` TTS (`cuda` with `cpu` fallback) + browser Web Speech synthesis/dictation and microphone diagnostics (`MicrophoneDiagnosticModal.tsx`).
+  - **WCAG Accessibility Controls**: High-contrast mode, adjustable font scaling, slower narration speed (`0.85x`), and synchronized whole-page language switching.
+
+---
 
 ## Repository Structure
 
 ```text
 Ai-thon/
-├── backend/                  # FastAPI + SQLAlchemy 2.0 (async) + SQLite (WAL + FTS5)
+├── backend/                          # FastAPI + SQLAlchemy 2.0 (async) + SQLite (WAL + FTS5)
 │   ├── app/
-│   │   ├── main.py           # App factory registering all 11 routers under /api + CORS + security headers
-│   │   ├── core/             # config.py, database.py, deps.py, exceptions.py, security.py (Argon2id/JWT/CSRF)
-│   │   ├── models/           # 12 SQLAlchemy models (auth.py, clinical.py, knowledge.py)
-│   │   ├── routes/           # 11 API routers: health, auth, demo, patients, consent, explain, chat,
-│   │   │                     #   documents, audio, doctor, knowledge (+ _helpers.py)
-│   │   ├── schemas/          # Pydantic v2 contracts (common.py, auth.py, patients.py, clinical.py)
-│   │   ├── seeds/            # seed_data.py, diagrams.json (synthetic multilingual KB + demo accounts)
+│   │   ├── main.py                   # App factory registering 13 routers under /api + CORS + lifecycle warmup
+│   │   ├── core/                     # config.py, database.py, deps.py, exceptions.py, security.py (Argon2id/JWT/CSRF)
+│   │   ├── models/                   # 12 SQLAlchemy models (auth.py, clinical.py, knowledge.py)
+│   │   ├── routes/                   # 13 API routers: health, auth, demo, patients, consent, explain, chat,
+│   │   │                             #   documents, audio, doctor, knowledge, remote_upload, visuals (+ _helpers.py)
+│   │   ├── schemas/                  # Pydantic v2 contracts (common.py, auth.py, patients.py, clinical.py)
+│   │   ├── seeds/                    # seed_data.py, diagrams.json (synthetic multilingual KB + demo accounts)
 │   │   └── services/
-│   │       ├── safety/       # emergency_detector.py, integrity_checker.py, pii_scrubber.py, provenance_validator.py
-│   │       ├── ai/           # base.py, llm_providers.py, registry.py, prompts.py,
-│   │       │                 #   explanation_service.py, translation_service.py, chat_service.py
-│   │       ├── knowledge/    # retriever.py (SQLite FTS5 multilingual KB + LASA confusable guard)
-│   │       └── media/        # ocr_service.py (PyMuPDF + RapidOCR), audio_service.py (STT/TTS cues + purge)
-│   ├── tests/                # 5 test modules (72 tests total): test_phase1_smoke.py, test_safety_unit.py,
-│   │                         #   test_safety_adversarial.py, test_ai_media_services.py, test_api_integration.py
+│   │       ├── ai/                   # base.py, llm_providers.py (Groq/OpenRouter/Gemini/OpenAI/Demo), registry.py,
+│   │       │                         #   prompts.py, explanation_service.py, translation_service.py, chat_service.py
+│   │       ├── knowledge/            # retriever.py (SQLite FTS5 multilingual KB + LASA confusable guard)
+│   │       ├── media/                # ocr_service.py, audio_service.py, mithi_service.py, qr_upload_service.py
+│   │       ├── notifications/        # notification_service.py (Email/SMS notification framework)
+│   │       ├── research/             # research_service.py (Web & Deep clinical research synthesis)
+│   │       ├── safety/               # emergency_detector.py, integrity_checker.py, pii_scrubber.py, provenance_validator.py
+│   │       └── visual/               # decision_engine.py, visual_engine.py, visual_templates.py
+│   ├── tests/                        # 6 test modules: phase1 smoke, safety unit, safety adversarial,
+│   │                                 #   AI/media services, API integration, visual & research
+│   ├── pyproject.toml
 │   └── requirements.txt
-├── frontend/                 # Next.js App Router + React 19 + TypeScript + Tailwind CSS v4
-│   ├── public/diagrams/      # Curated educational SVG anatomical/process diagrams
-│   └── src/
-│       ├── app/
-│       │   ├── page.tsx, layout.tsx, login/page.tsx, register/page.tsx, onboarding/page.tsx
-│       │   ├── patient/      # Home, instructions/ ([id] & ConsultationViewer), reports/, medicines/,
-│       │   │                 #   talk/, listen/, history/, settings/, _components/PatientGate.tsx
-│       │   └── doctor/       # Dashboard, patients/[id]/, consultations/new/, consultations/[id]/
-│       ├── components/       # AudioPlayer, DiagramViewer, EmergencyAlert, IntegrityNotice, Navbar,
-│       │   │                 #   PrototypeBanner, ProvenanceCards, Providers, TermLookupModal, VoiceInputButton
-│       │   └── doctor/       # AudioUploadReview, ConsultationForm, DoctorWorkspaceHeader,
-│       │                     #   DocumentOcrReview, SideBySideReview, doctorHelpers.ts
-│       ├── i18n/             # Modular en.json / hi.json / hi-Latn.json dictionaries + I18nProvider.tsx
-│       ├── contexts/         # AuthContext.tsx, AccessibilityContext.tsx
-│       ├── lib/              # api.ts (typed API client with refresh rotation & CSRF handling)
-│       └── styles/           # globals.css (WCAG AAA high-contrast & font-scale CSS variables)
+├── frontend/                         # Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS v4
+│   ├── public/diagrams/              # Curated educational SVG anatomical/process diagrams
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── page.tsx              # Landing page with language selector, walkthrough & 1-click demo launch
+│   │   │   ├── login/, register/, onboarding/
+│   │   │   ├── patient/              # Mode selector, guided/, detailed/, instructions/, medicines/,
+│   │   │   │                         #   reports/, talk/, listen/, history/, settings/
+│   │   │   └── doctor/               # Dashboard, patients/[id]/, consultations/new/, consultations/[id]/
+│   │   ├── components/               # InteractiveNarrator, VisualArtifactViewer, QrPhoneUploadPanel, ReportsWorkspace,
+│   │   │                             #   AudioPlayer, ProvenanceCards, VoiceInputButton, EmergencyAlert, doctor/*, etc.
+│   │   ├── contexts/                 # AuthContext.tsx, AccessibilityContext.tsx, NavigationContext.tsx
+│   │   ├── i18n/                     # en.json, hi.json, hi-Latn.json, I18nProvider.tsx (11-locale registry)
+│   │   ├── lib/                      # api.ts, audioCapture.ts, clinicalAdvisory.ts
+│   │   └── styles/globals.css        # WCAG AAA high-contrast & font-scale CSS variables
+│   ├── .env.example
+│   ├── next.config.ts
+│   ├── package.json
+│   └── tsconfig.json
+├── docs/
+│   └── presentation.md               # Project overview & step-by-step presenter guide
 ├── scripts/
-│   └── dev.ps1               # Windows 11 local dev runner (backend + frontend)
-├── .env.example
-└── package.json
+│   ├── setup.ps1                     # First-time setup (venv, Python deps, npm deps, .env templates, DB seed)
+│   ├── dev.ps1                       # Local development runner (uvicorn --reload + next dev)
+│   └── start.ps1                     # Production runner (builds frontend + uvicorn + next start)
+├── .env.example                      # Root backend & shared environment variable template
+├── .gitattributes
+├── .gitignore
+└── package.json                      # Root convenience scripts
 ```
+
+---
 
 ## Quick Start (Windows 11)
 
-### 1. Environment Variables
-Copy `.env.example` to `.env` (optional for local Zero-Key Demo Mode; safe local defaults are built in).
+**Prerequisites:** Python `3.13` (`py -3.13`), Node.js `20+` (`npm.cmd`), PowerShell.
 
-### 2. Backend Setup (`Python 3.13`)
+### Option A: Automated First-Time Setup
+From the repository root:
 ```powershell
-cd backend
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m app.seeds.seed_data
-.\.venv\Scripts\python.exe -m pytest tests -v
+npm run setup
+```
+This creates `.env` and `frontend/.env.local` from templates (if missing), builds `backend/.venv`, installs backend & frontend dependencies, and seeds the local SQLite database.
+
+### Option B: Manual Setup
+1. **Environment Files:**
+   - Copy `.env.example` to `.env` (safe zero-key defaults work out of the box).
+   - Optionally copy `frontend/.env.example` to `frontend/.env.local` if running the API on a custom host/port.
+2. **Backend Setup (`Python 3.13`):**
+   ```powershell
+   cd backend
+   py -3.13 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe -m app.seeds.seed_data
+   cd ..
+   ```
+3. **Frontend Setup (`Node.js`):**
+   ```powershell
+   cd frontend
+   npm.cmd install
+   npm.cmd run typecheck
+   npm.cmd run build
+   cd ..
+   ```
+
+---
+
+## Running the Application
+
+### Development Mode (Hot Reload)
+```powershell
+npm run dev
+```
+- **Frontend:** `http://localhost:3000`
+- **Backend API:** `http://localhost:8000` (`http://localhost:8000/api/health`, Swagger docs: `http://localhost:8000/docs`)
+
+### Production Mode (Prebuilt Next.js + Uvicorn)
+Before deploying beyond `localhost`, set `APP_ENV=production`, `DEBUG=false`, `SYNTHETIC_PROTOTYPE_MODE=false`, `COOKIE_SECURE=true`, and a random 64+ character `JWT_SECRET_KEY` in `.env`:
+```powershell
+npm run start
+```
+To skip rebuilding Next.js on subsequent launches:
+```powershell
+powershell -ExecutionPolicy Bypass -File ./scripts/start.ps1 -SkipBuild
 ```
 
-### 3. Frontend Setup (`Node.js` via `npm.cmd`)
-```powershell
-cd frontend
-npm.cmd install
-npm.cmd run typecheck
-npm.cmd run build
-```
+---
 
-### 4. Run Both Servers Together
-From the repository root (`d:\Projects\Ai-thon`):
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
-```
-- Backend API: `http://localhost:8000` (Health: `http://localhost:8000/api/health`, Docs: `http://localhost:8000/docs`)
-- Frontend App: `http://localhost:3000`
-
-## Zero-Key Demo Mode & Optional External Providers
+## Zero-Key Demo Mode vs. Cloud AI Providers
 
 MedSarthi runs end-to-end **offline with zero external API keys** when `SYNTHETIC_PROTOTYPE_MODE=true`:
-- **Clinical Explanations, Translation & Q&A:** Uses deterministic `DemoClinicalLLMProvider` grounded in the local SQLite FTS5 medical Knowledge Base and guarded by PII scrubbing and the 13-rule Safety Integrity Checker.
-- **Document OCR & Previews:** Uses local `PyMuPDF` + `RapidOCR` to extract structured findings, render PNG page previews, and enforce the `< 0.75` / `[UNREADABLE]` No-Guessing Gate (`409 OCR_VERIFICATION_REQUIRED`).
-- **Voice & Audio:** Uses synthetic STT/TTS cue generation on the backend paired with browser Web Speech API playback/dictation fallback on the frontend (`POST /api/demo/login` also auto-seeds synthetic data if missing).
+- **LLM Fallback (`DemoClinicalLLMProvider`)**: Uses deterministic explanations, translations, and Q&A grounded in the local SQLite FTS5 Knowledge Base and protected by the PII scrubber and Safety Integrity Checker.
+- **Document OCR (`PyMuPDF` + `RapidOCR`)**: Runs locally and enforces the low-confidence `[UNREADABLE]` verification gate (`409 OCR_VERIFICATION_REQUIRED`).
+- **Speech & Audio**: Uses local `Mithi v2 Flash` TTS (when model assets exist) paired with browser Web Speech API synthesis and voice dictation.
 
-To enable external providers, copy `.env.example` to `.env` and configure optional keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_CLOUD_VISION_API_KEY`, `AZURE_DOC_INTEL_ENDPOINT`/`AZURE_DOC_INTEL_KEY`, `DEEPGRAM_API_KEY`, `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`) while keeping privacy guards enabled (`LLM_ALLOW_UNPAID_TRAINING_TIER=false`, `DEEPGRAM_MIP_OPT_OUT=true`, `AZURE_DOC_INTEL_F0_MODE=true`).
+To enable cloud LLM generation with automatic failover:
+1. Configure `GROQ_API_KEY` (primary) and `OPENROUTER_API_KEY` (automatic multi-model fallback) in `.env`.
+2. Optionally configure `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `GOOGLE_CLOUD_VISION_API_KEY`, `AZURE_DOC_INTEL_*`, or `NGROK_AUTHTOKEN`.
+3. Keep privacy gates enabled (`LLM_ALLOW_UNPAID_TRAINING_TIER=false`, `GROQ_ZDR_VERIFIED=true` in production, `DEEPGRAM_MIP_OPT_OUT=true`).
 
-## Synthetic Demo Accounts (1-Click Demo / Local Dev)
-> All accounts and clinical notes are 100% synthetic.
+---
+
+## Synthetic Demo Accounts
+
+> All demo accounts and clinical records are 100% synthetic. `POST /api/demo/login` also auto-seeds demo records on demand.
 
 - **Demo Patient (`Ramesh Sharma`, age 64):** `ramesh.demo@medsarthi.local` / `DemoPatient#2026`
 - **Demo Doctor (`Dr. Priya Mehta`):** `priya.doctor@medsarthi.local` / `DemoDoctor#2026`
 
-## Judge Demo Walkthrough
+---
 
-1. **Doctor Side (`Dr. Priya Mehta` at `/doctor`):**
-   - Click **1-Click Demo Doctor** (or **Switch to Demo Doctor**) to open the consented patient roster (`Ramesh Sharma`, or add a synthetic patient via **Add / Link Demo Patient**).
-   - Open **New Consultation** (`/doctor/consultations/new`), click **Load Judge Demo Scenario**, and click **Save & Generate Simple Explanation** to lock `original_doctor_input` and generate a 4-category provenance draft checked by all 13 deterministic integrity rules.
-   - **Verify Tamper Gate (`409 SAFETY_INTEGRITY_BLOCKED`):** Edit an AI-simplified medication dose/frequency in Side-by-Side Review; integrity flips to `blocked` and disables approval (calling `POST /approve` directly returns `409`).
-   - Click **Regenerate** to restore a passing explanation (`integrity_status: passed`), then click **Approve** and **Share with Patient**.
-2. **Patient Side (`Ramesh Sharma` at `/` or `/patient`):**
-   - Click **1-Click Demo Patient** (or inspect age-calibrated accessibility defaults in `/onboarding?demo=1` / `/patient/settings`).
-   - Open **Instructions** (`/patient/instructions`) to view the 4 Provenance Cards (*Doctor Provided*, *AI Simplified*, *General Medical Education*, *What Is Unknown*), switch languages (`en` / `hi` / `hi-Latn`) and explanation depths (`Very Simple` / `Simple` / `Detailed` / `Deep Dive`), play synced **Audio Player** narration, and expand sections with **Explain More** (including *Explain Everything*).
-   - Open **Talk** (`/patient/talk`) and ask `"Kya iska matlab mujhe pneumonia hai?"` to verify safe, non-diagnostic KB-grounded guidance (and emergency escalation on chest pain/red-flag queries).
-   - Open **Reports** (`/patient/reports`) to upload a PDF/image prescription or lab report, inspect PNG preview & extracted `lab_rows`/`tests`, verify low-confidence `[UNREADABLE]` fields (blocked until verified via `409 OCR_VERIFICATION_REQUIRED`), and generate an explanation once verified.
+## Verification & Checks
+
+```powershell
+# Frontend TypeScript check & production build
+npm run typecheck
+npm run build
+
+# Backend test suites
+npm run test:backend
+```
